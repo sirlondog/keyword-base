@@ -5,7 +5,7 @@ const PAGE_SIZE = 300;
 const LS_CFG = 'kb.cfg';
 const LS_DB = 'kb.db';
 const LS_COL = 'kb.col';
-const DEFAULT_CFG = { token: '', owner: 'sirlondog', repo: 'keyword-clusters', branch: 'main', path: 'data/keywords.json' };
+const DEFAULT_CFG = { token: '', owner: 'sirlondog', repo: 'keyword-clusters', branch: 'main', path: 'data/keywords.json', server: '' };
 
 let cfg = { ...DEFAULT_CFG, ...readLS(LS_CFG) };
 let db = emptyDb();
@@ -243,7 +243,27 @@ async function readJsonFile(path) {
   return { data: JSON.parse(b64decode(b64)), sha: meta.sha };
 }
 
+async function srv(action, body) {
+  const res = await fetch(cfg.server + 'api.php?action=' + action, {
+    method: body ? 'POST' : 'GET',
+    cache: 'no-store',
+    headers: { 'X-Token': cfg.token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json.error || res.statusText);
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+
 async function fetchRemote() {
+  if (cfg.server) {
+    const r = await srv('read');
+    return { data: normalizeDb(r.data || {}), sha: r.version, missing: !r.data };
+  }
   try {
     const file = await readJsonFile(cfg.path);
     return { data: normalizeDb(file.data), sha: file.sha };
@@ -352,13 +372,15 @@ async function save() {
   const msgs = pendingMsgs.slice();
   const message = msgs.length ? [...new Set(msgs)].join('; ').slice(0, 200) : 'Обновление базы ключей';
   try {
-    const res = await gh('PUT', contentsPath(), {
-      message,
-      content: b64encode(serialize(db)),
-      branch: cfg.branch,
-      ...(sha ? { sha } : {}),
-    });
-    sha = res.content.sha;
+    const res = cfg.server
+      ? await srv('write', { base: sha ?? null, data: db })
+      : await gh('PUT', contentsPath(), {
+        message,
+        content: b64encode(serialize(db)),
+        branch: cfg.branch,
+        ...(sha ? { sha } : {}),
+      });
+    sha = cfg.server ? res.version : res.content.sha;
     pendingMsgs = pendingMsgs.slice(msgs.length);
     if (editVersion === version) dirty = false;
     saveError = '';
@@ -1631,20 +1653,23 @@ async function openSettings() {
   $('setRepo').value = cfg.repo;
   $('setBranch').value = cfg.branch;
   $('setPath').value = cfg.path;
+  $('setServer').value = cfg.server || '';
   if ((await openDialog($('dlgSettings'))) !== 'ok') return;
+  const server = $('setServer').value.trim();
   const next = {
+    server: server ? server.replace(/\/?$/, '/') : '',
     token: $('setToken').value.trim(),
     owner: $('setOwner').value.trim() || DEFAULT_CFG.owner,
     repo: $('setRepo').value.trim() || DEFAULT_CFG.repo,
     branch: $('setBranch').value.trim() || DEFAULT_CFG.branch,
     path: $('setPath').value.trim().replace(/^\/+/, '') || DEFAULT_CFG.path,
   };
-  if (next.token && !/^(github_pat_|ghp_|gho_)[A-Za-z0-9_]{20,}$/.test(next.token)) {
+  if (!next.server && next.token && !/^(github_pat_|ghp_|gho_)[A-Za-z0-9_]{20,}$/.test(next.token)) {
     alert('Это не похоже на токен GitHub.\n\nТокен начинается с «github_pat_» и состоит примерно из 90 символов. ' +
       'Он показывается один раз — сразу после нажатия «Generate token». Если вы его не сохранили, создайте токен заново.');
     return openSettings();
   }
-  const sameFile = ['owner', 'repo', 'branch', 'path'].every((k) => next[k] === cfg[k]);
+  const sameFile = ['server', 'owner', 'repo', 'branch', 'path'].every((k) => next[k] === cfg[k]);
   cfg = next;
   localStorage.setItem(LS_CFG, JSON.stringify(cfg));
   if (!sameFile) { sha = null; dirty = false; pendingMsgs = []; }
