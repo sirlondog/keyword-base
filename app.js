@@ -293,11 +293,16 @@ function normalizeDb(d) {
     return o;
   });
   const keywords = Array.isArray(d.keywords) ? d.keywords : [];
+  let all = Array.isArray(d.all) ? d.all : keywords.map(({ c, ...rest }) => rest);
+  if (d.version !== 2) {
+    const inClusters = new Set(keywords.filter((k) => k.c).map((k) => norm(k.p).key));
+    all = all.filter((k) => !inClusters.has(norm(k.p).key));
+  }
   return {
-    version: 1,
+    version: 2,
     clusters,
     lists: (Array.isArray(d.lists) ? d.lists : []).map((l) => ({ ...l, items: Array.isArray(l.items) ? l.items : [] })),
-    all: Array.isArray(d.all) ? d.all : keywords.map(({ c, ...rest }) => rest),
+    all,
     keywords,
   };
 }
@@ -311,7 +316,7 @@ function serialize(d) {
   const lists = d.lists.length
     ? '[\n' + d.lists.map((l) => `    {"id":${j(l.id)},"name":${j(l.name)},"purpose":${j(l.purpose || '')},"items":${arr(l.items, 6)}}`).join(',\n') + '\n  ]'
     : '[]';
-  return `{\n  "version":1,\n  "clusters":${arr(d.clusters, 4)},\n  "lists":${lists},\n  "all":${arr(d.all, 4)},\n  "keywords":${arr(d.keywords, 4)}\n}\n`;
+  return `{\n  "version":2,\n  "clusters":${arr(d.clusters, 4)},\n  "lists":${lists},\n  "all":${arr(d.all, 4)},\n  "keywords":${arr(d.keywords, 4)}\n}\n`;
 }
 
 async function loadRemote() {
@@ -691,7 +696,6 @@ function addPhrases(items, target, loaded) {
   const list = target.type === 'list' ? db.lists.find((l) => l.id === target.id) : null;
   const scope = list ? list.items : (target.id ? db.keywords.filter((k) => k.c === target.id) : db.all);
   const idx = new Map(scope.map((i) => [norm(i.p).key, i]));
-  const allIdx = new Set(db.all.map((i) => norm(i.p).key));
   const batch = new Set();
   const d = today();
   for (const { p, f } of items) {
@@ -706,12 +710,6 @@ function addPhrases(items, target, loaded) {
     if (f) kw.f = f;
     if (!list && target.id) kw.c = target.id;
     (list ? list.items : target.id ? db.keywords : db.all).push(kw);
-    if (!list && target.id && !allIdx.has(n.key)) {
-      const copy = { ...kw };
-      delete copy.c;
-      db.all.push(copy);
-      allIdx.add(n.key);
-    }
     idx.set(n.key, kw);
     rep.added.push(kw);
   }
