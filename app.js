@@ -490,11 +490,44 @@ function sourceRows() {
   return db.all;
 }
 
+let minusM = null;
+
+function minusMatchers() {
+  const exact = new Set();
+  const rx = [];
+  const phrases = [];
+  for (const l of db.lists) {
+    if (!/минус/i.test(l.name)) continue;
+    for (const it of l.items) {
+      const t = String(it.p).trim().toLowerCase().replace(/ё/g, 'е').replace(/[!+"\[\]()]/g, '').replace(/\s+/g, ' ');
+      if (!t || t.startsWith('#')) continue;
+      if (t.includes(' ')) phrases.push(t);
+      else if (/[\\*?|{}]/.test(t)) { try { rx.push(new RegExp('^(?:' + t + ')$', 'i')); } catch { /* неверная запись */ } }
+      else exact.add(t);
+    }
+  }
+  return { exact, rx, phrases };
+}
+
+function isMinus(p, m) {
+  if (!m) return false;
+  const words = String(p).toLowerCase().replace(/ё/g, 'е').split(/\s+/).map((t) => t.replace(/[!+"\[\]()]/g, '')).filter(Boolean);
+  if (words.some((w) => m.exact.has(w) || m.rx.some((r) => r.test(w)))) return true;
+  if (m.phrases.length) {
+    const s = ' ' + words.join(' ') + ' ';
+    return m.phrases.some((t) => s.includes(' ' + t + ' '));
+  }
+  return false;
+}
+
 function computeRows() {
+  minusM = minusMatchers();
+  const mf = $('minusFilter').value;
   const q = $('search').value.toLowerCase().replace(/ё/g, 'е').trim().split(/\s+/).filter(Boolean);
   const st = $('statusFilter').value;
   let list = sourceRows();
   if (st !== 'all') list = list.filter((k) => String(k.s ? 1 : 0) === st);
+  if (mf !== 'all') list = list.filter((k) => isMinus(k.p, minusM) === (mf === 'yes'));
   if (q.length) {
     list = list.filter((k) => {
       const p = k.p.toLowerCase().replace(/ё/g, 'е');
@@ -645,7 +678,7 @@ function renderView() {
     const sel = selected.has(k);
     const wsTitle = k.w ? ` title="${esc(regionName(k.w.r))}, собрано ${esc(k.w.d || '')}"` : '';
     const ws = (t) => `<td class="ws"${wsTitle}>${k.w?.[t] ?? ''}</td>`;
-    return `<tr data-i="${start + i}"${sel ? ' class="sel"' : ''}>
+    return `<tr data-i="${start + i}" class="${sel ? 'sel ' : ''}${isMinus(k.p, minusM) ? 'minus' : ''}">
       <td class="cb"><input type="checkbox" ${sel ? 'checked' : ''}></td>
       <td class="ph">${esc(k.p)}</td>
       <td class="num">${wordCount(k.p)}</td>
@@ -1566,6 +1599,7 @@ function bind() {
     searchTimer = setTimeout(() => { page = 0; renderView(); }, 150);
   });
   $('statusFilter').addEventListener('change', () => { page = 0; renderView(); });
+  $('minusFilter').addEventListener('change', () => { page = 0; renderView(); });
 
   $('thead').addEventListener('click', (e) => {
     if (e.target.id === 'selAll') {

@@ -131,3 +131,5 @@ dialog#dlgConfirm.stacked::backdrop { background: rgba(20,30,45,.12); }
 .dup-title { font-weight: 600; margin-bottom: 4px; }
 .dup-row { display: block; padding: 2px 0; }
 .dup-row span { color: #7b8a9a; font-size: 12px; }
+
+.grid tr.minus:not(.sel) td { background: #fff3a3; }
