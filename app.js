@@ -1685,6 +1685,37 @@ function bind() {
     }
   });
 
+  let drag = null;
+  $('tbody').addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const tr = e.target.closest('tr[data-i]');
+    if (!tr || e.target.matches('[data-toggle], input[type=checkbox]')) return;
+    e.preventDefault();
+    const i = +tr.dataset.i;
+    drag = { start: i, on: !selected.has(rows[i]), base: new Set(selected), last: -1 };
+    lastClicked = i;
+    dragTo(i);
+  });
+  $('tbody').addEventListener('mouseover', (e) => {
+    if (!drag) return;
+    const tr = e.target.closest('tr[data-i]');
+    if (tr) dragTo(+tr.dataset.i);
+  });
+  document.addEventListener('mouseup', () => {
+    if (!drag) return;
+    drag = null;
+    renderView();
+  });
+  function dragTo(i) {
+    if (i === drag.last) return;
+    drag.last = i;
+    selected.clear();
+    for (const k of drag.base) selected.add(k);
+    const [a, b] = drag.start < i ? [drag.start, i] : [i, drag.start];
+    for (let j = a; j <= b; j++) drag.on ? selected.add(rows[j]) : selected.delete(rows[j]);
+    renderView();
+  }
+
   $('pager').addEventListener('click', (e) => {
     const b = e.target.closest('[data-page]');
     if (!b) return;
