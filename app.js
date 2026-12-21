@@ -618,7 +618,7 @@ function renderNav() {
     const kids = clusterChildren(c.id);
     const own = new Set(byCluster.get(c.id) || []);
     for (const kid of clusterDescendantIds(c.id)) for (const k of byCluster.get(kid) || []) own.add(k);
-    let html = navItem(`data-view="cluster" data-id="${esc(c.id)}"`, c.name,
+    let html = navItem(`data-view="cluster" data-id="${esc(c.id)}" draggable="true"`, c.name,
       [...own],
       view.type === 'cluster' && view.id === c.id,
       { depth, id: c.id, hasChildren: kids.length > 0, title: clusterPath(c.id) });
@@ -1617,6 +1617,50 @@ function bind() {
     page = 0;
     render();
   });
+  let dragClusterId = null;
+  const navClusters = $('navClusters');
+  navClusters.addEventListener('dragstart', (e) => {
+    const it = e.target.closest('.nav-item[data-id]');
+    if (!it) return;
+    dragClusterId = it.dataset.id;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', dragClusterId);
+  });
+  navClusters.addEventListener('dragover', (e) => {
+    if (!dragClusterId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    document.querySelectorAll('.nav-item.drop-target').forEach((el) => el.classList.remove('drop-target'));
+    const it = e.target.closest('.nav-item[data-id]');
+    if (it && it.dataset.id !== dragClusterId) it.classList.add('drop-target');
+  });
+  navClusters.addEventListener('dragleave', (e) => {
+    const it = e.target.closest('.nav-item[data-id]');
+    if (it) it.classList.remove('drop-target');
+  });
+  navClusters.addEventListener('dragend', () => {
+    dragClusterId = null;
+    document.querySelectorAll('.nav-item.drop-target').forEach((el) => el.classList.remove('drop-target'));
+  });
+  navClusters.addEventListener('drop', (e) => {
+    if (!dragClusterId) return;
+    e.preventDefault();
+    const id = dragClusterId;
+    dragClusterId = null;
+    document.querySelectorAll('.nav-item.drop-target').forEach((el) => el.classList.remove('drop-target'));
+    const c = clusterById(id);
+    if (!c) return;
+    const target = e.target.closest('.nav-item[data-id]');
+    const parentId = target ? target.dataset.id : '';
+    if (parentId === id) return;
+    if (parentId && clusterHasCycle(id, parentId)) { toast('Нельзя перенести кластер внутрь своего же вложенного', true); return; }
+    if ((c.p || '') === parentId) return;
+    if (parentId) c.p = parentId; else delete c.p;
+    const where = parentId ? `во вложенные в «${clusterName(parentId)}»` : 'на верхний уровень';
+    changed(`Кластер <${c.name}> перенесён ${where}`);
+    toast(`Кластер перенесён ${where}`);
+  });
+
   $('btnAddCluster').addEventListener('click', async (e) => {
     e.stopPropagation();
     const c = await editGroup('cluster');

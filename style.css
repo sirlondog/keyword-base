@@ -133,3 +133,6 @@ dialog#dlgConfirm.stacked::backdrop { background: rgba(20,30,45,.12); }
 .dup-row span { color: #7b8a9a; font-size: 12px; }
 
 .grid tr.minus:not(.sel) td { background: #fff3a3; }
+
+.nav-item.drop-target { outline: 2px dashed #1d4fa8; outline-offset: -2px; background: #eef4ff; }
+
