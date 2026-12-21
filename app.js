@@ -63,15 +63,20 @@ function phrasesWord(n) {
   return `${n} ${plural(n, 'фраза', 'фразы', 'фраз')}`;
 }
 
-// Нормализация: регистр, ё→е, операторы Директа (! + " [ ] ( )), минус-слова не считаются.
+// Нормализация: регистр, ё→е, минус-слова не считаются.
 // Ключ — отсортированные слова, поэтому «пк сборка» и «сборка пк» считаются дублями.
+// Операторы Директа (! + " [ ] ( )) входят в ключ: фраза с оператором не дубль фразы без него.
 function norm(s) {
   const clean = String(s ?? '').replace(/\s+/g, ' ').trim();
-  const words = clean.toLowerCase().replace(/ё/g, 'е').split(' ')
-    .filter((t) => t && !t.startsWith('-'))
-    .map((t) => t.replace(/[!+"\[\]()]/g, ''))
-    .filter(Boolean);
-  return { clean, key: words.slice().sort().join(' '), words: words.length };
+  const tokens = clean.toLowerCase().replace(/ё/g, 'е').split(' ')
+    .filter((t) => t && !t.startsWith('-'));
+  const parts = tokens.map((t) => {
+    const word = t.replace(/[!+"\[\]()]/g, '');
+    if (!word) return null;
+    const ops = (t.match(/[!+"\[\]()]/g) || []).sort().join('');
+    return ops + word;
+  }).filter(Boolean);
+  return { clean, key: parts.sort().join(' '), words: parts.length };
 }
 
 const wordsCache = new Map();
