@@ -32,7 +32,7 @@ const $ = (id) => document.getElementById(id);
 // ---------- утилиты ----------
 
 function emptyDb() {
-  return { version: 1, clusters: [], lists: [], keywords: [] };
+  return { version: 1, clusters: [], lists: [], all: [], keywords: [] };
 }
 
 function readLS(key) {
@@ -90,7 +90,7 @@ function wordCount(p) {
 }
 
 function rebuildIndex() {
-  index = new Map(db.keywords.map((k) => [norm(k.p).key, k]));
+  index = new Map(db.all.map((k) => [norm(k.p).key, k]));
 }
 
 function clusterName(id) {
@@ -272,11 +272,13 @@ function normalizeDb(d) {
     if (c.p && ids.has(c.p) && c.p !== c.id) o.p = c.p;
     return o;
   });
+  const keywords = Array.isArray(d.keywords) ? d.keywords : [];
   return {
     version: 1,
     clusters,
     lists: (Array.isArray(d.lists) ? d.lists : []).map((l) => ({ ...l, items: Array.isArray(l.items) ? l.items : [] })),
-    keywords: Array.isArray(d.keywords) ? d.keywords : [],
+    all: Array.isArray(d.all) ? d.all : keywords.map(({ c, ...rest }) => rest),
+    keywords,
   };
 }
 
@@ -289,7 +291,7 @@ function serialize(d) {
   const lists = d.lists.length
     ? '[\n' + d.lists.map((l) => `    {"id":${j(l.id)},"name":${j(l.name)},"purpose":${j(l.purpose || '')},"items":${arr(l.items, 6)}}`).join(',\n') + '\n  ]'
     : '[]';
-  return `{\n  "version":1,\n  "clusters":${arr(d.clusters, 4)},\n  "lists":${lists},\n  "keywords":${arr(d.keywords, 4)}\n}\n`;
+  return `{\n  "version":1,\n  "clusters":${arr(d.clusters, 4)},\n  "lists":${lists},\n  "all":${arr(d.all, 4)},\n  "keywords":${arr(d.keywords, 4)}\n}\n`;
 }
 
 async function loadRemote() {
@@ -453,7 +455,7 @@ function sourceRows() {
     const ids = new Set(db.clusters.map((c) => c.id));
     return db.keywords.filter((k) => !k.c || !ids.has(k.c));
   }
-  return db.keywords;
+  return db.all;
 }
 
 function computeRows() {
@@ -521,7 +523,7 @@ function renderNav() {
   for (const k of db.keywords) (byCluster.get(k.c) || none).push(k);
 
   $('navBase').innerHTML =
-    navItem('data-view="all"', 'Все ключи', db.keywords, view.type === 'all') +
+    navItem('data-view="all"', 'Все ключи', db.all, view.type === 'all') +
     navItem('data-view="nocluster"', 'Без кластера', none, view.type === 'nocluster');
 
   const reachable = new Set();
@@ -602,6 +604,8 @@ function renderView() {
   const start = page * PAGE_SIZE;
   const slice = rows.slice(start, start + PAGE_SIZE);
 
+  const keyCluster = new Map();
+  if (showCluster) for (const x of db.keywords) if (x.c && !keyCluster.has(norm(x.p).key)) keyCluster.set(norm(x.p).key, x.c);
   $('tbody').innerHTML = slice.map((k, i) => {
     const sel = selected.has(k);
     const wsTitle = k.w ? ` title="${esc(regionName(k.w.r))}, собрано ${esc(k.w.d || '')}"` : '';
@@ -612,7 +616,7 @@ function renderView() {
       <td class="num">${wordCount(k.p)}</td>
       ${ws('b')}${ws('q')}${ws('e')}
       <td class="num">${k.f || ''}</td>
-      ${showCluster ? `<td class="cl">${esc(clusterName(k.c)) || '—'}</td>` : ''}
+      ${showCluster ? `<td class="cl">${esc(clusterName(keyCluster.get(norm(k.p).key))) || '-'}</td>` : ''}
       <td class="st"><span class="badge ${k.s ? 'on' : 'off'}" data-toggle title="Нажмите, чтобы переключить">${k.s ? '✔ загружено' : 'не загружено'}</span></td>
       <td class="date">${esc(k.d || '')}</td>
     </tr>`;
@@ -663,8 +667,9 @@ function parseLines(text) {
 function addPhrases(items, target, loaded) {
   const rep = { added: [], dupBatch: [], dupExisting: [], long: [] };
   const list = target.type === 'list' ? db.lists.find((l) => l.id === target.id) : null;
-  const scope = list ? list.items : (target.id ? db.keywords.filter((k) => k.c === target.id) : db.keywords);
+  const scope = list ? list.items : (target.id ? db.keywords.filter((k) => k.c === target.id) : db.all);
   const idx = new Map(scope.map((i) => [norm(i.p).key, i]));
+  const allIdx = new Set(db.all.map((i) => norm(i.p).key));
   const batch = new Set();
   const d = today();
   for (const { p, f } of items) {
@@ -678,7 +683,13 @@ function addPhrases(items, target, loaded) {
     const kw = { p: n.clean, s: loaded ? 1 : 0, d };
     if (f) kw.f = f;
     if (!list && target.id) kw.c = target.id;
-    (list ? list.items : db.keywords).push(kw);
+    (list ? list.items : target.id ? db.keywords : db.all).push(kw);
+    if (!list && target.id && !allIdx.has(n.key)) {
+      const copy = { ...kw };
+      delete copy.c;
+      db.all.push(copy);
+      allIdx.add(n.key);
+    }
     idx.set(n.key, kw);
     rep.added.push(kw);
   }
@@ -1096,6 +1107,7 @@ async function bulkAction(act) {
     const del = new Set(items);
     const list = currentList();
     if (list) list.items = list.items.filter((k) => !del.has(k));
+    else if (view.type === 'all') { db.all = db.all.filter((k) => !del.has(k)); rebuildIndex(); }
     else { db.keywords = db.keywords.filter((k) => !del.has(k)); rebuildIndex(); }
     selected.clear();
     changed(`Удалено ${phrasesWord(items.length)}`);
@@ -1112,7 +1124,18 @@ async function moveSelected(value) {
     if (!c) { renderBulk(); return; }
     id = c.id;
   }
-  items.forEach((k) => { if (id === '-') delete k.c; else k.c = id; });
+  if (view.type === 'all') {
+    if (id === '-') { toast('Из «Все ключи» нельзя убрать кластер', true); renderBulk(); return; }
+    const inTarget = new Set(db.keywords.filter((k) => k.c === id).map((k) => norm(k.p).key));
+    const moved = new Set(items);
+    for (const k of items) {
+      if (!inTarget.has(norm(k.p).key)) { db.keywords.push({ ...k, c: id }); inTarget.add(norm(k.p).key); }
+    }
+    db.all = db.all.filter((k) => !moved.has(k));
+    rebuildIndex();
+  } else {
+    items.forEach((k) => { if (id === '-') delete k.c; else k.c = id; });
+  }
   selected.clear();
   changed(`${phrasesWord(items.length)} → ${id === '-' ? 'без кластера' : `кластер «${clusterName(id)}»`}`);
 }
