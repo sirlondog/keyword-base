@@ -793,7 +793,7 @@ function parseLines(text) {
 }
 
 function addPhrases(items, target, loaded, wholeBase = false) {
-  const rep = { added: [], dupBatch: [], dupExisting: [], long: [] };
+  const rep = { added: [], dupBatch: [], dupExisting: [], long: [], empty: [] };
   const list = target.type === 'list' ? db.lists.find((l) => l.id === target.id) : null;
   const scope = list ? list.items : wholeBase ? [...db.all, ...db.keywords] : (target.id ? db.keywords.filter((k) => k.c === target.id) : db.all);
   const idx = new Map(scope.map((i) => [norm(i.p).key, i]));
@@ -802,7 +802,7 @@ function addPhrases(items, target, loaded, wholeBase = false) {
   const minusList = list && /минус/i.test(list.name);
   for (const { p, f } of items) {
     const n = norm(minusList ? p.replace(/(^|\s)[-–—−]+/g, '$1') : p);
-    if (!n.key) continue;
+    if (!n.key) { rep.empty.push(p); continue; }
     if (n.words > MAX_WORDS) { rep.long.push(n.clean); continue; }
     if (batch.has(n.key)) { rep.dupBatch.push(n.clean); continue; }
     batch.add(n.key);
@@ -831,7 +831,8 @@ function reportHtml(rep, target) {
   return `<div class="ok">Добавлено: ${rep.added.length}</div>` +
     block(isList ? 'Уже есть в списке' : 'Уже есть в базе (дубли)', rep.dupExisting, (x) => `<li>${esc(x.p)}${where(x.ex)}</li>`) +
     block('Повторы внутри вставки', rep.dupBatch, (p) => `<li>${esc(p)}</li>`) +
-    block(`Больше ${MAX_WORDS} слов — отброшены`, rep.long, (p) => `<li>${esc(p)} <span>(${norm(p).words} сл.)</span></li>`);
+    block(`Больше ${MAX_WORDS} слов — отброшены`, rep.long, (p) => `<li>${esc(p)} <span>(${norm(p).words} сл.)</span></li>`) +
+    block('Пропущено: только служебные символы (например, «-» в обычной базе — это исключение слова; для добавления минус-слова выберите список «Минус-слова»)', rep.empty, (p) => `<li>${esc(p)}</li>`);
 }
 
 function bangPhrase(p) {
