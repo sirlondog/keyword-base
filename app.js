@@ -686,6 +686,66 @@ function renderBulk() {
 
 // ---------- действия ----------
 
+let dupGroups = [];
+let dupMarked = new Set();
+
+function findDups() {
+  const groups = new Map();
+  for (const k of sourceRows()) {
+    const key = norm(k.p).key;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(k);
+  }
+  return [...groups.values()].filter((g) => g.length > 1)
+    .map((items) => ({ keep: items.find((k) => k.s) || items[0], items }));
+}
+
+function markDupsDefault() {
+  dupMarked = new Set();
+  for (const g of dupGroups) for (const k of g.items) if (k !== g.keep) dupMarked.add(k);
+}
+
+function renderDups() {
+  const list = $('dupsList');
+  list.innerHTML = dupGroups.length
+    ? dupGroups.map((g, gi) => `<div class="dup-group"><div class="dup-title">${esc(g.keep.p)} — ${g.items.length} шт.</div>` +
+      g.items.map((k, ki) => `<label class="dup-row"><input type="checkbox" data-gi="${gi}" data-ki="${ki}"${dupMarked.has(k) ? ' checked' : ''}> ` +
+        `${k === g.keep ? '<b>оставить</b> ' : ''}${esc(k.p)} <span>— ${k.s ? 'загружено' : 'не загружено'}, ${esc(k.d || '')}${k.c ? ', ' + esc(clusterName(k.c)) : ''}</span></label>`).join('') +
+      '</div>').join('')
+    : '<div class="ok">Дублей нет</div>';
+  $('dupsCount').textContent = `Групп: ${dupGroups.length}, отмечено: ${dupMarked.size}`;
+}
+
+function openDups() {
+  dupGroups = findDups();
+  markDupsDefault();
+  renderDups();
+  $('dlgDups').showModal();
+}
+
+async function deleteDups() {
+  if (editLocked()) return;
+  const del = new Set();
+  for (const g of dupGroups) {
+    const marked = g.items.filter((k) => dupMarked.has(k));
+    if (marked.length === g.items.length) marked.splice(marked.indexOf(g.keep), 1);
+    marked.forEach((k) => del.add(k));
+  }
+  if (!del.size) { toast('Ничего не отмечено', true); return; }
+  if (!await askConfirm(`Удалить ${phrasesWord(del.size)}? В каждой группе останется одна фраза.`, 'Удалить дубли', 'Удалить')) return;
+  const list = currentList();
+  if (list) list.items = list.items.filter((k) => !del.has(k));
+  else if (view.type === 'all') db.all = db.all.filter((k) => !del.has(k));
+  else db.keywords = db.keywords.filter((k) => !del.has(k));
+  for (const k of del) selected.delete(k);
+  rebuildIndex();
+  dupGroups = findDups();
+  markDupsDefault();
+  renderDups();
+  changed(`Удалено дублей: ${del.size}`);
+  toast(`Удалено дублей: ${del.size}`);
+}
+
 function parseLines(text) {
   const out = [];
   for (const line of text.split(/\r?\n/)) {
@@ -1617,6 +1677,18 @@ function bind() {
     renderView();
   });
 
+  $('btnDups').addEventListener('click', openDups);
+  $('btnDupsMark').addEventListener('click', () => { markDupsDefault(); renderDups(); });
+  $('btnDupsClear').addEventListener('click', () => { dupMarked.clear(); renderDups(); });
+  $('dupsList').addEventListener('change', (e) => {
+    const cb = e.target;
+    const g = dupGroups[+cb.dataset.gi];
+    const k = g && g.items[+cb.dataset.ki];
+    if (!k) return;
+    if (cb.checked) dupMarked.add(k); else dupMarked.delete(k);
+    $('dupsCount').textContent = `Групп: ${dupGroups.length}, отмечено: ${dupMarked.size}`;
+  });
+  $('btnDupsDelete').addEventListener('click', deleteDups);
   $('btnAdd').addEventListener('click', openAdd);
   $('addTarget').addEventListener('change', async (e) => {
     const sel = e.target;
