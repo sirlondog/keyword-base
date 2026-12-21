@@ -136,3 +136,7 @@ dialog#dlgConfirm.stacked::backdrop { background: rgba(20,30,45,.12); }
 
 .nav-item.drop-target { outline: 2px dashed #1d4fa8; outline-offset: -2px; background: #eef4ff; }
 
+
+.nav-item.drop-before { box-shadow: inset 0 3px 0 #1d4fa8; }
+.nav-item.drop-after { box-shadow: inset 0 -3px 0 #1d4fa8; }
+

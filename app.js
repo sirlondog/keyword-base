@@ -1619,6 +1619,13 @@ function bind() {
   });
   let dragClusterId = null;
   const navClusters = $('navClusters');
+  const clearDropMarks = () => document.querySelectorAll('.nav-item.drop-before, .nav-item.drop-after, .nav-item.drop-target')
+    .forEach((el) => el.classList.remove('drop-before', 'drop-after', 'drop-target'));
+  const dropMode = (e, it) => {
+    const r = it.getBoundingClientRect();
+    const y = (e.clientY - r.top) / r.height;
+    return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'child';
+  };
   navClusters.addEventListener('dragstart', (e) => {
     const it = e.target.closest('.nav-item[data-id]');
     if (!it) return;
@@ -1630,32 +1637,52 @@ function bind() {
     if (!dragClusterId) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    document.querySelectorAll('.nav-item.drop-target').forEach((el) => el.classList.remove('drop-target'));
+    clearDropMarks();
     const it = e.target.closest('.nav-item[data-id]');
-    if (it && it.dataset.id !== dragClusterId) it.classList.add('drop-target');
+    if (!it || it.dataset.id === dragClusterId) return;
+    const mode = dropMode(e, it);
+    it.classList.add(mode === 'before' ? 'drop-before' : mode === 'after' ? 'drop-after' : 'drop-target');
   });
   navClusters.addEventListener('dragleave', (e) => {
     const it = e.target.closest('.nav-item[data-id]');
-    if (it) it.classList.remove('drop-target');
+    if (it) it.classList.remove('drop-before', 'drop-after', 'drop-target');
   });
   navClusters.addEventListener('dragend', () => {
     dragClusterId = null;
-    document.querySelectorAll('.nav-item.drop-target').forEach((el) => el.classList.remove('drop-target'));
+    clearDropMarks();
   });
   navClusters.addEventListener('drop', (e) => {
     if (!dragClusterId) return;
     e.preventDefault();
     const id = dragClusterId;
     dragClusterId = null;
-    document.querySelectorAll('.nav-item.drop-target').forEach((el) => el.classList.remove('drop-target'));
+    clearDropMarks();
     const c = clusterById(id);
     if (!c) return;
-    const target = e.target.closest('.nav-item[data-id]');
-    const parentId = target ? target.dataset.id : '';
-    if (parentId === id) return;
+    const it = e.target.closest('.nav-item[data-id]');
+    let parentId = '';
+    let mode = 'root';
+    let ref = null;
+    if (it && it.dataset.id !== id) {
+      const target = clusterById(it.dataset.id);
+      mode = dropMode(e, it);
+      if (mode === 'child') parentId = target.id;
+      else { parentId = target.p || ''; ref = target; }
+    }
     if (parentId && clusterHasCycle(id, parentId)) { toast('Нельзя перенести кластер внутрь своего же вложенного', true); return; }
-    if ((c.p || '') === parentId) return;
+    const from = db.clusters.indexOf(c);
+    db.clusters.splice(from, 1);
     if (parentId) c.p = parentId; else delete c.p;
+    if (ref) {
+      const at = db.clusters.indexOf(ref);
+      db.clusters.splice(mode === 'after' ? at + 1 : at, 0, c);
+    } else if (mode === 'child') {
+      const last = db.clusters.map((x, i) => (x.p === parentId ? i : -1)).filter((i) => i >= 0).pop();
+      const at = last === undefined || last < 0 ? db.clusters.indexOf(clusterById(parentId)) + 1 : last + 1;
+      db.clusters.splice(at, 0, c);
+    } else {
+      db.clusters.push(c);
+    }
     const where = parentId ? `во вложенные в «${clusterName(parentId)}»` : 'на верхний уровень';
     changed(`Кластер <${c.name}> перенесён ${where}`);
     toast(`Кластер перенесён ${where}`);
