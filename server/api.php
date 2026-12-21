@@ -3,7 +3,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 $config = require __DIR__ . '/config.php';
-$token = $_SERVER['HTTP_X_TOKEN'] ?? '';
+$token = $_SERVER['HTTP_X_TOKEN'] ?? ($_GET['token'] ?? '');
 if (!is_string($token) || $config['password'] === '' || !hash_equals($config['password'], $token)) {
     http_response_code(401);
     echo json_encode(['error' => 'Неверный пароль']);

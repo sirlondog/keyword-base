@@ -244,7 +244,7 @@ async function readJsonFile(path) {
 }
 
 async function srv(action, body) {
-  const res = await fetch(cfg.server + 'api.php?action=' + action, {
+  const res = await fetch(cfg.server + 'api.php?action=' + action + '&token=' + encodeURIComponent(cfg.token), {
     method: body ? 'POST' : 'GET',
     cache: 'no-store',
     headers: { 'X-Token': cfg.token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
