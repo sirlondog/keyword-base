@@ -691,10 +691,10 @@ function parseLines(text) {
   return out;
 }
 
-function addPhrases(items, target, loaded) {
+function addPhrases(items, target, loaded, wholeBase = false) {
   const rep = { added: [], dupBatch: [], dupExisting: [], long: [] };
   const list = target.type === 'list' ? db.lists.find((l) => l.id === target.id) : null;
-  const scope = list ? list.items : (target.id ? db.keywords.filter((k) => k.c === target.id) : db.all);
+  const scope = list ? list.items : wholeBase ? [...db.all, ...db.keywords] : (target.id ? db.keywords.filter((k) => k.c === target.id) : db.all);
   const idx = new Map(scope.map((i) => [norm(i.p).key, i]));
   const batch = new Set();
   const d = today();
@@ -1623,7 +1623,7 @@ function bind() {
     const items = parseLines($('addText').value);
     if (!items.length) { toast('Вставьте фразы — по одной на строку', true); return; }
     const target = targetFromValue($('addTarget').value);
-    const rep = addPhrases(items, target, $('addLoaded').checked);
+    const rep = addPhrases(items, target, $('addLoaded').checked, $('addWhole').checked);
     $('addReport').innerHTML = reportHtml(rep, target);
     $('addText').value = '';
   });
