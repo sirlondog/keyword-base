@@ -655,7 +655,8 @@ function parseLines(text) {
 function addPhrases(items, target, loaded) {
   const rep = { added: [], dupBatch: [], dupExisting: [], long: [] };
   const list = target.type === 'list' ? db.lists.find((l) => l.id === target.id) : null;
-  const idx = list ? new Map(list.items.map((i) => [norm(i.p).key, i])) : index;
+  const scope = list ? list.items : (target.id ? db.keywords.filter((k) => k.c === target.id) : db.keywords);
+  const idx = new Map(scope.map((i) => [norm(i.p).key, i]));
   const batch = new Set();
   const d = today();
   for (const { p, f } of items) {
