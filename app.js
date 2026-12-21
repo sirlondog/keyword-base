@@ -799,8 +799,9 @@ function addPhrases(items, target, loaded, wholeBase = false) {
   const idx = new Map(scope.map((i) => [norm(i.p).key, i]));
   const batch = new Set();
   const d = today();
+  const minusList = list && /минус/i.test(list.name);
   for (const { p, f } of items) {
-    const n = norm(p);
+    const n = norm(minusList ? p.replace(/(^|\s)-+/g, '$1') : p);
     if (!n.key) continue;
     if (n.words > MAX_WORDS) { rep.long.push(n.clean); continue; }
     if (batch.has(n.key)) { rep.dupBatch.push(n.clean); continue; }
