@@ -801,7 +801,7 @@ function addPhrases(items, target, loaded, wholeBase = false) {
   const d = today();
   const minusList = list && /минус/i.test(list.name);
   for (const { p, f } of items) {
-    const n = norm(minusList ? p.replace(/(^|\s)-+/g, '$1') : p);
+    const n = norm(minusList ? p.replace(/(^|\s)[-–—−]+/g, '$1') : p);
     if (!n.key) continue;
     if (n.words > MAX_WORDS) { rep.long.push(n.clean); continue; }
     if (batch.has(n.key)) { rep.dupBatch.push(n.clean); continue; }
