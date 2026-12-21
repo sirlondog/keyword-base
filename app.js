@@ -1197,11 +1197,47 @@ function selectedArray() {
   return rows.filter((k) => selected.has(k));
 }
 
-function copyPhrases(items) {
+function copyText(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+function showCopyFallback(text, count) {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'copy-fallback';
+  dlg.innerHTML = `<form method="dialog" class="dlg"><h2>Скопируйте вручную</h2>
+    <p class="hint">Браузер не дал доступ к буферу. Выделите текст ниже и нажмите Ctrl+C. Фраз: ${count}.</p>
+    <textarea rows="16" style="width:100%">${esc(text)}</textarea>
+    <div class="dlg-actions"><button type="button" data-close>Закрыть</button></div></form>`;
+  document.body.appendChild(dlg);
+  const ta = dlg.querySelector('textarea');
+  dlg.addEventListener('close', () => dlg.remove(), { once: true });
+  dlg.showModal();
+  ta.focus();
+  ta.select();
+}
+
+async function copyPhrases(items) {
   if (!items.length) return;
-  navigator.clipboard.writeText(items.map((k) => k.p).join('\n'))
-    .then(() => toast(`Скопировано: ${phrasesWord(items.length)}`))
-    .catch(() => toast('Не удалось скопировать в буфер', true));
+  const text = items.map((k) => k.p).join('\n');
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch {
+    ok = copyText(text);
+  }
+  if (ok) toast(`Скопировано: ${phrasesWord(items.length)}`);
+  else showCopyFallback(text, items.length);
 }
 
 function downloadCsv(items) {
