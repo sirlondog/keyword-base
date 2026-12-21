@@ -295,7 +295,14 @@ function normalizeDb(d) {
   const keywords = Array.isArray(d.keywords) ? d.keywords : [];
   let all = Array.isArray(d.all) ? d.all : keywords.map(({ c, ...rest }) => rest);
   const inClusters = new Set(keywords.filter((k) => k.c).map((k) => norm(k.p).key));
-  all = all.filter((k) => !inClusters.has(norm(k.p).key));
+  const seen = new Map();
+  for (const k of all) {
+    const key = norm(k.p).key;
+    if (inClusters.has(key)) continue;
+    const prev = seen.get(key);
+    if (!prev || (k.s && !prev.s)) seen.set(key, k);
+  }
+  all = [...seen.values()];
   return {
     version: 2,
     clusters,
