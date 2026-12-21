@@ -66,6 +66,7 @@ function phrasesWord(n) {
 // Нормализация: регистр, ё→е, минус-слова не считаются.
 // Ключ — отсортированные слова, поэтому «пк сборка» и «сборка пк» считаются дублями.
 // Операторы Директа (! + " [ ] ( )) входят в ключ: фраза с оператором не дубль фразы без него.
+// Если фраза в [] или "", порядок слов фиксирован и в ключе сохраняется.
 function norm(s) {
   const clean = String(s ?? '').replace(/\s+/g, ' ').trim();
   const tokens = clean.toLowerCase().replace(/ё/g, 'е').split(' ')
@@ -76,7 +77,9 @@ function norm(s) {
     const ops = (t.match(/[!+"\[\]()]/g) || []).sort().join('');
     return ops + word;
   }).filter(Boolean);
-  return { clean, key: parts.sort().join(' '), words: parts.length };
+  const ordered = /["\[\]]/.test(clean);
+  const key = ordered ? 'o:' + parts.join(' ') : parts.slice().sort().join(' ');
+  return { clean, key, words: parts.length };
 }
 
 const wordsCache = new Map();
