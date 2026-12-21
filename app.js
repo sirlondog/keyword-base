@@ -294,10 +294,8 @@ function normalizeDb(d) {
   });
   const keywords = Array.isArray(d.keywords) ? d.keywords : [];
   let all = Array.isArray(d.all) ? d.all : keywords.map(({ c, ...rest }) => rest);
-  if (d.version !== 2) {
-    const inClusters = new Set(keywords.filter((k) => k.c).map((k) => norm(k.p).key));
-    all = all.filter((k) => !inClusters.has(norm(k.p).key));
-  }
+  const inClusters = new Set(keywords.filter((k) => k.c).map((k) => norm(k.p).key));
+  all = all.filter((k) => !inClusters.has(norm(k.p).key));
   return {
     version: 2,
     clusters,
