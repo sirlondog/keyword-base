@@ -493,31 +493,40 @@ function sourceRows() {
 let minusM = null;
 
 function minusMatchers() {
-  const exact = new Set();
+  const exact = new Map();
   const rx = [];
   const phrases = [];
   for (const l of db.lists) {
     if (!/минус/i.test(l.name)) continue;
     for (const it of l.items) {
-      const t = String(it.p).trim().toLowerCase().replace(/ё/g, 'е').replace(/[!+"\[\]()]/g, '').replace(/\s+/g, ' ');
+      const raw = String(it.p).trim();
+      const t = raw.toLowerCase().replace(/ё/g, 'е').replace(/[!+"\[\]()]/g, '').replace(/\s+/g, ' ');
       if (!t || t.startsWith('#')) continue;
-      if (t.includes(' ')) phrases.push(t);
-      else if (/[\\*?|{}]/.test(t)) { try { rx.push(new RegExp('^(?:' + t + ')$', 'i')); } catch { /* неверная запись */ } }
-      else exact.add(t);
+      if (t.includes(' ')) phrases.push({ t, raw });
+      else if (/[\\*?|{}]/.test(t)) { try { rx.push({ re: new RegExp('^(?:' + t.replace(/\\w/g, '[\\p{L}\\p{N}_]') + ')$', 'iu'), raw }); } catch { /* неверная запись */ } }
+      else exact.set(t, raw);
     }
   }
   return { exact, rx, phrases };
 }
 
-function isMinus(p, m) {
-  if (!m) return false;
+function minusHits(p, m) {
+  if (!m) return [];
   const words = String(p).toLowerCase().replace(/ё/g, 'е').split(/\s+/).map((t) => t.replace(/[!+"\[\]()]/g, '')).filter(Boolean);
-  if (words.some((w) => m.exact.has(w) || m.rx.some((r) => r.test(w)))) return true;
+  const hits = new Set();
+  for (const w of words) {
+    if (m.exact.has(w)) hits.add(m.exact.get(w));
+    for (const r of m.rx) if (r.re.test(w)) hits.add(r.raw);
+  }
   if (m.phrases.length) {
     const s = ' ' + words.join(' ') + ' ';
-    return m.phrases.some((t) => s.includes(' ' + t + ' '));
+    for (const x of m.phrases) if (s.includes(' ' + x.t + ' ')) hits.add(x.raw);
   }
-  return false;
+  return [...hits];
+}
+
+function isMinus(p, m) {
+  return minusHits(p, m).length > 0;
 }
 
 function computeRows() {
@@ -678,7 +687,8 @@ function renderView() {
     const sel = selected.has(k);
     const wsTitle = k.w ? ` title="${esc(regionName(k.w.r))}, собрано ${esc(k.w.d || '')}"` : '';
     const ws = (t) => `<td class="ws"${wsTitle}>${k.w?.[t] ?? ''}</td>`;
-    return `<tr data-i="${start + i}" class="${sel ? 'sel ' : ''}${isMinus(k.p, minusM) ? 'minus' : ''}">
+    const mh = minusHits(k.p, minusM);
+    return `<tr data-i="${start + i}" class="${sel ? 'sel ' : ''}${mh.length ? 'minus' : ''}"${mh.length ? ` title="Минус-слово: ${esc(mh.join(', '))}"` : ''}>
       <td class="cb"><input type="checkbox" ${sel ? 'checked' : ''}></td>
       <td class="ph">${esc(k.p)}</td>
       <td class="num">${wordCount(k.p)}</td>
