@@ -493,7 +493,8 @@ function computeRows() {
   if (q.length) {
     list = list.filter((k) => {
       const p = k.p.toLowerCase().replace(/ё/g, 'е');
-      return q.every((w) => p.includes(w));
+      const words = p.split(/\s+/).map((t) => t.replace(/[!+"\[\]()]/g, ''));
+      return q.every((w) => words.includes(w.replace(/[!+"\[\]()]/g, '')));
     });
   }
   const { key, dir } = sort;
